@@ -1,4 +1,4 @@
-if (file.exists("R/fit.R")) source("R/fit.R") else library(faststackedR)
+if (dir.exists("R")) for(file in list.files("R",pattern="[.]R$",full.names=TRUE)) source(file) else library(faststackedR)
 
 make_data <- function(rcs=FALSE) {
 
