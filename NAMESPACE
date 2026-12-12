@@ -1,2 +1,4 @@
 export(fit)
+export(prepare_stacked)
+export(evaluate_stacked)
 importFrom(stats,ave)

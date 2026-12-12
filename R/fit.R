@@ -88,8 +88,8 @@
        stack=s[, c("row", "a", "e", "z", "q", "c")])
 }
 
-fit <- function(data, y, time, unit=NULL, gvar=NULL, treatment=NULL, cluster=NULL,
-                covariates=NULL, event_window=NULL, data_mode="auto", ...) {
+.stacked_fit_impl <- function(data, y, time, unit=NULL, gvar=NULL, treatment=NULL, cluster=NULL,
+                covariates=NULL, event_window=NULL, data_mode="auto", .prepare_only=FALSE, ...) {
   options <- list(...)
   .check(all(names(options) %in% c("weights", "control_group", "inference", "assignments")) &&
            length(names(options)) == length(options), "UNSUPPORTED options")
@@ -141,6 +141,10 @@ fit <- function(data, y, time, unit=NULL, gvar=NULL, treatment=NULL, cluster=NUL
   .check(all(methods %in% c("point", "native", "jackknife", "ri_beta", "ri_t_native")), "UNSUPPORTED inference")
   .check(!"point" %in% methods || identical(methods,"point"), "point cannot be combined with inference methods")
   ri <- intersect(methods, c("ri_beta", "ri_t_native"))
+  prepared <- structure(list(data=d,lo=lo,hi=hi,mode=mode,control=control,xs=xs,
+    covariates=covariates,moments=if(mode=="rcs" && (.prepare_only||length(ri)||"jackknife"%in%methods))
+      .stacked_compile(d,xs)else NULL),class="prepared_stacked")
+  if(.prepare_only)return(prepared)
   result <- .point(d, lo, hi, mode, control, xs, native=!identical(methods,"point"))
   result$events <- result$event_study
   result$metadata$covariates_requested <- covariates
@@ -148,7 +152,7 @@ fit <- function(data, y, time, unit=NULL, gvar=NULL, treatment=NULL, cluster=NUL
   jack <- function(dd, obs) {
     ids <- unique(dd$c)
     values <- vapply(ids, function(id) {
-      rr <- .point(dd[dd$c != id, , drop=FALSE], lo, hi, mode, control, xs, native=FALSE)
+      rr <- evaluate_stacked(prepared,omit=id,native=FALSE,details=FALSE)
       rr$estimate
     }, numeric(1))
     se <- sqrt((length(ids)-1)/length(ids)*sum((values-mean(values))^2))
@@ -174,7 +178,8 @@ fit <- function(data, y, time, unit=NULL, gvar=NULL, treatment=NULL, cluster=NUL
     randomized <- matrix(NA_real_, nrow(aa), length(ri), dimnames=list(NULL, ri))
     for (i in seq_len(nrow(aa))) {
       dd <- d; dd$g <- aa[i, match(dd$c, ids)]
-      rr <- .point(dd, lo, hi, mode, control, xs)
+      rr <- evaluate_stacked(prepared,assignment=aa[i,match(sort(unique(d$c)),ids)],
+        native="ri_t_native" %in% ri,details=FALSE)
       for (m in ri) {
         den <- if (m == "ri_t_native") rr$native_se else 1
         .check(den > 1e-14, "IDENTIFICATION_FAILURE: zero randomized SE")
